@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Gate simulation</title>
+<meta name="claude:search" content="An interactive simulation of an Arduino smart gate: an ultrasonic sensor measures distance, an I2C LCD shows it, and below 20 cm a servo lifts the barrier while a buzzer beeps and an LED lights. Move the car or run auto mode to watch the wiring, the code branch and the timing work live. Also a pin-by-pin wiring map of the circuit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono:wght@400;600&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#111c44;--line:#24326b;--ink:#eef2ff;--mute:#a3afd6;--acc:#f7e463;--hot:#e8452c;--ok:#4fc1c6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",sans-serif;font-weight:800;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+button{font:inherit;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);color:#0b1433;border-color:var(--acc);font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:26px 0 10px}
+header h1{font-size:clamp(30px,5vw,48px)}
+header p{color:var(--mute);margin:8px 0 0;max-width:68ch}
+.course{color:var(--acc);font-weight:700;margin:0 0 6px}
+</style>
+<header class="wrap">
+  <p class="course">TNAST4013 · Overview of IoT Technologies</p>
+  <h1>Smart Gate — live wiring simulation</h1>
+  <p>Move the car toward the sensor. Under 20&nbsp;cm the Arduino lifts the barrier, beeps five times and lights the LED, exactly as our sketch does, delays included.</p>
+</header>
+
+<style>
+.scene{background:linear-gradient(#16235a,#0b1433);border-block:1px solid var(--line)}
+.scene svg{display:block;width:100%;height:auto;max-width:1240px;margin:0 auto}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 0}
+.ctrl label{font-weight:700}
+.ctrl input[type=range]{flex:1 1 220px;accent-color:var(--acc);height:44px}
+.read{font:600 15px "Red Hat Mono",monospace;color:var(--acc);min-width:6ch}
+.status{display:flex;flex-wrap:wrap;gap:10px 22px;padding:0 0 14px;color:var(--mute);font-size:15px}
+.status b{color:var(--ink)}
+#phase{color:var(--acc)}
+</style>
+<section class="scene" aria-label="Gate scene">
+  <svg id="scene" viewBox="0 -40 1000 280" role="img" aria-label="A car approaching the smart gate">
+    <rect x="0" y="196" width="1000" height="44" fill="#1c2447"/>
+    <line x1="0" y1="218" x2="1000" y2="218" stroke="#3a4680" stroke-width="3" stroke-dasharray="26 18"/>
+    <g id="ticks"></g>
+    <line x1="480" y1="60" x2="480" y2="196" stroke="#e8452c" stroke-width="2" stroke-dasharray="6 6"/>
+    <text x="474" y="56" fill="#e8452c" font-size="14" text-anchor="end" font-family="Red Hat Text">20 cm trigger</text>
+    <g id="waves" fill="none" stroke="#4fc1c6" stroke-width="3"></g>
+    <g id="car">
+      <rect x="-150" y="142" width="150" height="40" rx="10" fill="#e8452c"/>
+      <path d="M-122 142 l20 -26 h54 l22 26z" fill="#c23620"/>
+      <path d="M-112 140 l14 -18 h20 v18z M-74 140 v-18 h20 l14 18z" fill="#bfe3ff"/>
+      <circle cx="-118" cy="184" r="14" fill="#111"/><circle cx="-32" cy="184" r="14" fill="#111"/>
+      <circle cx="-118" cy="184" r="6" fill="#999"/><circle cx="-32" cy="184" r="6" fill="#999"/>
+      <rect x="-6" y="154" width="6" height="10" fill="#f7e463"/>
+    </g>
+    <rect x="636" y="120" width="16" height="76" fill="#3b4fd8"/>
+    <rect x="624" y="104" width="40" height="22" rx="4" fill="#1b6fa8"/>
+    <circle cx="634" cy="115" r="7" fill="#c9d1e6"/><circle cx="654" cy="115" r="7" fill="#c9d1e6"/>
+    <text x="644" y="96" fill="#a3afd6" font-size="13" text-anchor="middle" font-family="Red Hat Text">HC-SR04</text>
+    <rect x="896" y="110" width="30" height="86" fill="#3b4fd8"/>
+    <g id="arm" style="transform-origin:910px 124px;transition:transform .6s ease">
+      <rect x="760" y="116" width="152" height="16" rx="8" fill="#f2f2f2"/>
+      <rect x="780" y="116" width="24" height="16" fill="#e8452c"/><rect x="830" y="116" width="24" height="16" fill="#e8452c"/>
+    </g>
+    <circle cx="910" cy="124" r="10" fill="#f7e463"/>
+    <circle id="lamp" cx="911" cy="96" r="9" fill="#4a1a12"/>
+  </svg>
+</section>
+<div class="wrap">
+  <div class="ctrl">
+    <label for="dist">Object distance</label>
+    <input id="dist" type="range" min="2" max="60" value="45" step="1">
+    <span class="read" id="distRead">45 cm</span>
+    <button id="auto" aria-pressed="false">Auto demo</button>
+    <button id="sound" aria-pressed="false">Sound off</button>
+  </div>
+  <div class="status" aria-live="polite">
+    <span>Echo time <b id="echo">–</b></span>
+    <span>Last reading <b id="last">–</b></span>
+    <span>Gate <b id="gate">CLOSE</b></span>
+    <span>Arduino is <b id="phase">starting</b></span>
+  </div>
+</div>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;padding:6px 0 26px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h2{font-size:22px;margin-bottom:10px}
+#circ{display:block;width:100%;height:auto}
+#circ .w{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;transition:opacity .2s}
+#circ .w.on{stroke-dasharray:4 10;animation:flow .5s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+#circ.focus .w:not(.sel){opacity:.12}
+#circ text{font-family:"Red Hat Text",sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.legend button{min-height:40px;padding:0 12px;font-size:14px;display:flex;gap:8px;align-items:center}
+.legend i{width:16px;height:6px;border-radius:3px;display:block}
+pre{margin:0;font:13.5px/1.6 "Red Hat Mono",monospace;overflow-x:auto}
+pre div{padding:0 8px;border-radius:6px;white-space:pre}
+pre div.hl{background:#f7e463;color:#0b1433}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+</style>
+<div class="wrap main">
+  <section class="card" aria-label="Circuit">
+    <h2>The circuit</h2>
+    <svg id="circ" viewBox="0 0 1000 620" role="img" aria-label="Wiring of Arduino Uno with ultrasonic sensor, LCD, servo, buzzer and LED">
+      <!-- breadboard -->
+      <rect x="350" y="50" width="300" height="170" rx="8" fill="#e9e6dc"/>
+      <line x1="360" y1="68" x2="640" y2="68" stroke="#e8452c" stroke-width="3"/>
+      <line x1="360" y1="202" x2="640" y2="202" stroke="#3b4fd8" stroke-width="3"/>
+      <text x="366" y="62" font-size="12" fill="#b3261e">+5V rail</text>
+      <text x="366" y="216" font-size="12" fill="#2a3aa8">GND rail</text>
+      <g id="holes"></g>
+      <!-- ultrasonic -->
+      <rect x="40" y="70" width="240" height="100" rx="8" fill="#1b6fa8"/>
+      <circle cx="100" cy="112" r="32" fill="#c9d1e6"/><circle cx="100" cy="112" r="22" fill="#59607a"/>
+      <circle cx="220" cy="112" r="32" fill="#c9d1e6"/><circle cx="220" cy="112" r="22" fill="#59607a"/>
+      <text x="160" y="92" font-size="13" fill="#fff" text-anchor="middle" font-weight="700">HC-SR04</text>
+      <g font-size="14" fill="#fff" text-anchor="middle" font-weight="700"><text x="90" y="162">VCC</text><text x="130" y="162">Trig</text><text x="170" y="162">Echo</text><text x="210" y="162">GND</text></g>
+      <!-- lcd -->
+      <rect x="710" y="50" width="270" height="120" rx="8" fill="#1f7a3a"/>
+      <rect x="730" y="66" width="230" height="66" rx="4" fill="#2546d6"/>
+      <text id="lcd1" x="740" y="94" font-family="VT323" font-size="26" fill="#e8f0ff">Distance: --cm</text>
+      <text id="lcd2" x="740" y="122" font-family="VT323" font-size="26" fill="#e8f0ff">CLOSE</text>
+      <g font-size="14" fill="#fff" text-anchor="middle" font-weight="700"><text x="750" y="158">GND</text><text x="790" y="158">VCC</text><text x="830" y="158">SDA</text><text x="870" y="158">SCL</text></g>
+      <text x="940" y="158" font-size="13" fill="#cfe9d6" text-anchor="middle">LCD I2C</text>
+      <!-- servo -->
+      <rect x="80" y="380" width="140" height="70" rx="8" fill="#2f5bd3" opacity=".9"/>
+      <text x="160" y="440" font-size="12" fill="#fff" text-anchor="middle" font-weight="700">SG90 servo</text>
+      <circle cx="120" cy="405" r="13" fill="#f2f2f2"/>
+      <g id="horn" style="transform-origin:120px 405px;transition:transform .6s ease"><rect x="66" y="398" width="58" height="14" rx="7" fill="#f2f2f2"/></g>
+      <!-- arduino -->
+      <rect x="380" y="330" width="310" height="210" rx="10" fill="#1b6fa8"/>
+      <rect x="470" y="400" width="130" height="34" rx="3" fill="#222"/>
+      <text x="535" y="470" font-size="22" fill="#fff" text-anchor="middle" font-weight="800" font-family="Red Hat Display">ARDUINO UNO</text>
+      <g id="pins"></g>
+      <!-- wires -->
+      <g id="wires"></g>
+      <!-- parts on breadboard, drawn above wires -->
+      <circle id="buzz" cx="440" cy="125" r="24" fill="#1a1a1a"/><circle cx="440" cy="125" r="5" fill="#555"/>
+      <text x="440" y="96" font-size="15" text-anchor="middle" fill="#333" font-weight="700">Buzzer</text>
+      <line x1="430" y1="149" x2="430" y2="165" stroke="#999" stroke-width="3"/><line x1="450" y1="149" x2="450" y2="165" stroke="#999" stroke-width="3"/>
+      <g id="buzzWave" fill="none" stroke="#e8452c" stroke-width="3" opacity="0"><path d="M472 110 q10 15 0 30"/><path d="M482 102 q16 23 0 46"/></g>
+      <circle id="ledGlow" cx="580" cy="112" r="30" fill="#ff3b2f" opacity="0"/>
+      <path id="led" d="M566 128 v-22 a14 14 0 0 1 28 0 v22z" fill="#7a1d16"/>
+      <line x1="572" y1="128" x2="572" y2="165" stroke="#999" stroke-width="3"/><line x1="588" y1="128" x2="588" y2="165" stroke="#999" stroke-width="3"/>
+      <text x="580" y="86" font-size="15" text-anchor="middle" fill="#333" font-weight="700">LED</text>
+      <rect x="582" y="172" width="12" height="22" rx="3" fill="#d9b382"/>
+      <text x="600" y="188" font-size="11" fill="#333">220Ω</text>
+      <circle cx="680" cy="212" r="5" fill="#94a3b8"/><circle cx="700" cy="230" r="5" fill="#ef4444"/>
+    </svg>
+    <div class="legend" id="legend" aria-label="Show one wire"></div>
+  </section>
+
+  <section class="card" aria-label="Code running now">
+    <h2>Code running now</h2>
+    <pre id="code"></pre>
+    <p class="note">The highlighted line is where the Arduino is. While it waits in <code>delay()</code> it does not read the sensor, so the screen keeps the last distance until the next loop.</p>
+  </section>
+</div>
+
+<style>
+.map{padding:0 0 40px}
+.map h2{font-size:clamp(24px,3.5vw,34px);margin-bottom:12px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:14px;overflow:hidden}
+th,td{text-align:start;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:500;font-size:14px}
+td i{display:inline-block;width:14px;height:6px;border-radius:3px;margin-inline-end:8px;vertical-align:middle}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}}
+</style>
+<section class="wrap map">
+  <h2>Pin map</h2>
+  <table class="stack"><thead><tr><th>Part</th><th>Part pin</th><th>Arduino pin</th><th>Job</th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+
+<script>
+{
+const W=[
+ {id:'5v',name:'5V',c:'#ef4444',on:'pwr',d:'M470 525 V575 H700 V68 H640'},
+ {id:'gnd',name:'GND',c:'#94a3b8',d:'M490 525 V560 H680 V202 H640'},
+ {id:'uv',name:'Sensor VCC',c:'#ef4444',d:'M90 170 V240 H345 V68 H360'},
+ {id:'ug',name:'Sensor GND',c:'#94a3b8',d:'M210 170 V230 H340 V202 H360'},
+ {id:'trig',name:'Trig → D2',c:'#a855f7',d:'M130 170 V310 H650 V345'},
+ {id:'echo',name:'Echo → D3',c:'#22d3ee',d:'M170 170 V300 H630 V345'},
+ {id:'lg',name:'LCD GND',c:'#94a3b8',d:'M750 170 V212 H680'},
+ {id:'lv',name:'LCD VCC',c:'#ef4444',d:'M790 170 V230 H700'},
+ {id:'sda',name:'SDA → A4',c:'#60a5fa',d:'M830 170 V590 H650 V525'},
+ {id:'scl',name:'SCL → A5',c:'#f472b6',d:'M870 170 V600 H670 V525'},
+ {id:'sg',name:'Servo GND (brown)',c:'#a0673a',d:'M220 400 H300 V555 H510 V525'},
+ {id:'sv',name:'Servo 5V (red)',c:'#ef4444',d:'M220 415 H325 V68 H360'},
+ {id:'ss',name:'Servo signal → D6',c:'#fb923c',d:'M220 430 H360 V322 H570 V345'},
+ {id:'bz',name:'Buzzer → D7',c:'#facc15',d:'M550 345 V290 H430 V165'},
+ {id:'bg',name:'Buzzer GND',c:'#94a3b8',d:'M450 165 V202'},
+ {id:'led',name:'LED → D8',c:'#4ade80',d:'M530 345 V275 H572 V165'},
+ {id:'lr',name:'LED → 220Ω → GND',c:'#94a3b8',d:'M588 165 V202'}
+];
+const $=i=>document.getElementById(i);
+$('wires').innerHTML=W.map(w=>`<path class="w" id="w-${w.id}" d="${w.d}" stroke="${w.c}"/>`).join('');
+
+const top=[['GND',410],['13',430],['12',450],['11',470],['10',490],['9',510],['8',530],['7',550],['6',570],['5',590],['4',610],['3',630],['2',650]];
+const bot=[['5V',470],['GND',490],['GND',510],['VIN',530],['A0',570],['A1',590],['A2',610],['A3',630],['A4',650],['A5',670]];
+const used=['8','7','6','3','2','5V','GND','A4','A5'];
+const pin=(n,x,y,ty,i)=>`<rect x="${x-6}" y="${y}" width="12" height="12" fill="${used.includes(n)&&!(n==='GND'&&i===0)?'#f7e463':'#111'}"/>`+(used.includes(n)&&!(y===339&&n==='GND')&&!(n==='GND'&&x===510)?`<text x="${x}" y="${ty}" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">${n}</text>`:'');
+$('pins').innerHTML=top.map(([n,x],i)=>pin(n,x,339,372,i)).join('')+bot.map(([n,x],i)=>pin(n,x,519,i%2?494:510,i)).join('')+'<text x="400" y="390" font-size="13" fill="#cfe1f5">DIGITAL</text><text x="560" y="490" font-size="13" fill="#cfe1f5">POWER · ANALOG</text>';
+let h='';for(let x=372;x<640;x+=14)for(const y of[78,90,180,192])h+=`<rect x="${x}" y="${y}" width="4" height="4" fill="#b9b4a5"/>`;
+$('holes').innerHTML=h;
+
+const groups=[['Power 5V',['5v','uv','lv','sv'],'#ef4444'],['Ground',['gnd','ug','lg','sg','bg','lr'],'#94a3b8'],['Trig D2',['trig'],'#a855f7'],['Echo D3',['echo'],'#22d3ee'],['Servo D6',['ss'],'#fb923c'],['Buzzer D7',['bz'],'#facc15'],['LED D8',['led'],'#4ade80'],['LCD SDA/SCL',['sda','scl'],'#60a5fa']];
+$('legend').innerHTML=groups.map((g,i)=>`<button data-g="${i}" aria-pressed="false"><i style="background:${g[2]}"></i>${g[0]}</button>`).join('');
+$('legend').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const was=b.getAttribute('aria-pressed')==='true';
+  document.querySelectorAll('#legend button').forEach(x=>x.setAttribute('aria-pressed','false'));
+  document.querySelectorAll('#circ .w').forEach(p=>p.classList.remove('sel'));
+  $('circ').classList.toggle('focus',!was);
+  if(!was){b.setAttribute('aria-pressed','true');groups[b.dataset.g][1].forEach(id=>$('w-'+id).classList.add('sel'))}
+});
+
+const rows=[['Ultrasonic HC-SR04','VCC / GND','5V / GND','Power','#ef4444'],['Ultrasonic HC-SR04','Trig','D2','Sends the sound pulse','#a855f7'],['Ultrasonic HC-SR04','Echo','D3','Receives the echo','#22d3ee'],['LCD 16×2 I2C','VCC / GND','5V / GND','Power','#ef4444'],['LCD 16×2 I2C','SDA','A4','I2C data','#60a5fa'],['LCD 16×2 I2C','SCL','A5','I2C clock','#f472b6'],['SG90 servo','Red / Brown','5V / GND','Power','#ef4444'],['SG90 servo','Orange (signal)','D6','Barrier angle 0° / 90°','#fb923c'],['Buzzer','+ / −','D7 / GND','Beeps 5 times','#facc15'],['LED + 220Ω','Long leg / short leg','D8 / GND','Lights when open','#4ade80']];
+$('rows').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><i style="background:${r[4]}"></i><b>${r[2]}</b></td><td>${r[3]}</td></tr>`).join('');
+
+const CODE=['void loop() {','  // Measure distance','  digitalWrite(trig, HIGH);  // 10 µs pulse','  long time = pulseIn(echo, HIGH);','  int distance = time * 0.034 / 2;','  lcd.print("Distance: "); ...','  if (distance < 20) {','    myServo.write(90);','    digitalWrite(led, HIGH);','    lcd.print("OPEN");','    for (int i = 0; i < 5; i++) {','      tone(buzzer, 5000); delay(250);','      noTone(buzzer);     delay(250);','    }','    delay(5000);','  } else {','    myServo.write(0);','    digitalWrite(led, LOW);','    lcd.print("CLOSE");','    delay(1000);','  }','  delay(300);','}'];
+$('code').innerHTML=CODE.map((l,i)=>`<div id="c${i}">${l.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div>`).join('');
+const hl=(...ls)=>{document.querySelectorAll('#code .hl').forEach(d=>d.classList.remove('hl'));ls.forEach(i=>$('c'+i).classList.add('hl'))};
+
+let t='';for(let d=0;d<=60;d+=10){const x=640-d*8;t+=`<line x1="${x}" y1="196" x2="${x}" y2="206" stroke="#a3afd6" stroke-width="2"/><text x="${x}" y="236" fill="#a3afd6" font-size="13" text-anchor="middle" font-family="Red Hat Text">${d} cm</text>`}
+$('ticks').innerHTML=t;
+
+let dist=45,carX=640-45*8,auto=false,snd=false,ac=null,osc=null;
+const setCar=x=>{carX=x;$('car').setAttribute('transform',`translate(${x},0)`)};
+const reading=()=>carX>640?400:Math.max(2,Math.round((640-carX)/8));
+setCar(carX);
+$('dist').addEventListener('input',e=>{if(auto)stopAuto();dist=+e.target.value;$('distRead').textContent=dist+' cm';setCar(640-dist*8)});
+
+const on=(id,v)=>$('w-'+id).classList.toggle('on',v);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function beep(v){
+  $('buzzWave').setAttribute('opacity',v?1:0);on('bz',v);
+  if(!snd||!ac)return;
+  if(v&&!osc){osc=ac.createOscillator();const g=ac.createGain();g.gain.value=.04;osc.frequency.value=5000;osc.connect(g).connect(ac.destination);osc.start()}
+  if(!v&&osc){osc.stop();osc=null}
+}
+function gate(open){
+  $('arm').style.transform=open?'rotate(90deg)':'none';
+  $('horn').style.transform=open?'rotate(90deg)':'none';
+  $('led').setAttribute('fill',open?'#ff3b2f':'#7a1d16');$('ledGlow').setAttribute('opacity',open?.35:0);
+  $('lamp').setAttribute('fill',open?'#ff3b2f':'#4a1a12');
+  on('led',open);on('ss',true);setTimeout(()=>on('ss',false),600);
+  $('lcd2').textContent=open?'OPEN':'CLOSE';$('gate').textContent=open?'OPEN':'CLOSE';
+}
+function waves(){
+  const g=$('waves');g.innerHTML='';const r=reading();
+  const reach=Math.min(r,60)*8;
+  for(let k=0;k<3;k++){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d','M624 100 q-14 15 0 30');g.appendChild(p);
+    p.animate([{transform:'translateX(0)',opacity:1},{transform:`translateX(${-reach}px)`,opacity:.15}],{duration:420,delay:k*90,fill:'forwards'})}
+}
+
+async function run(){
+  gate(false);await sleep(400);
+  while(true){
+    hl(1,2,3,4);$('phase').textContent='measuring';on('trig',true);on('echo',true);on('sda',true);on('scl',true);waves();
+    const d=reading();const us=Math.ceil(d*2/0.034);
+    $('echo').textContent=d>=400?'no echo':us+' µs';$('last').textContent=d>=400?'out of range':d+' cm';
+    await sleep(450);
+    on('trig',false);on('echo',false);hl(5);
+    $('lcd1').textContent='Distance: '+(d>=400?'---':d)+'cm';
+    await sleep(250);on('sda',false);on('scl',false);
+    if(d<20){
+      hl(6,7,8,9);$('phase').textContent='opening the gate';gate(true);await sleep(500);
+      for(let i=0;i<5;i++){hl(10,11);$('phase').textContent=`beeping ${i+1} of 5`;beep(true);await sleep(250);hl(10,12);beep(false);await sleep(250)}
+      hl(14);for(let s=5;s>0;s--){$('phase').textContent=`in delay(5000) — ${s}s left`;await sleep(1000)}
+    }else{
+      hl(15,16,17,18);gate(false);$('phase').textContent='gate closed';await sleep(400);
+      hl(19);$('phase').textContent='in delay(1000)';await sleep(1000);
+    }
+    hl(21);await sleep(300);
+  }
+}
+run();
+
+let raf=0,stage=0,tAt=0;
+function step(ts){
+  if(!auto)return;
+  if(stage===0){setCar(Math.min(carX+3,640-8*8));if(carX>=640-64){stage=1}}
+  else if(stage===1){if($('gate').textContent==='OPEN'){stage=2;tAt=ts}}
+  else if(stage===2){if(ts-tAt>2600){setCar(carX+4);if(carX>1160){setCar(-60);stage=0}}}
+  const r=reading();$('dist').value=Math.min(60,r);$('distRead').textContent=r>=400?'past sensor':r+' cm';
+  raf=requestAnimationFrame(step);
+}
+function stopAuto(){auto=false;cancelAnimationFrame(raf);$('auto').setAttribute('aria-pressed','false')}
+$('auto').addEventListener('click',()=>{
+  if(auto)return stopAuto();
+  auto=true;$('auto').setAttribute('aria-pressed','true');stage=0;if(carX>600)setCar(-60);raf=requestAnimationFrame(step);
+});
+$('sound').addEventListener('click',()=>{
+  snd=!snd;$('sound').setAttribute('aria-pressed',snd);$('sound').textContent=snd?'Sound on':'Sound off';
+  try{if(snd&&!ac)ac=new AudioContext();ac?.resume()}catch(e){snd=false}
+  if(!snd)beep(false);
+});
+}
+</script>
+</body>
+</html>
